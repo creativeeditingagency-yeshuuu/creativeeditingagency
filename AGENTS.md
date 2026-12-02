@@ -30,7 +30,8 @@ use the editor.
 <!-- LOVABLE:END -->
 
 ## Project rules
-- Booking requests are validated by the shared zod schema in src/lib/booking.schema.ts and inserted server-side via supabaseAdmin in src/lib/booking.functions.ts; the table has RLS with no public policies so visitors can never read enquiries.
+- Booking requests are validated by the shared zod schema and saved through the service-only save_booking_request RPC; its transaction serializes duplicate checks, limits, and insertion so racing clicks cannot create duplicates. Identical requests within an hour reuse existing rows, including legacy rows; the table remains private with no public policies.
 - Booking success requires email sending, not just insertion; while no sender is configured, save the enquiry and return an explicit email-unavailable error so storage cannot masquerade as delivery. Basic spam protection = honeypot field + per-email and global rate limits counted from the table.
 - Site copy and data live in src/components/site/content.ts; TESTIMONIALS and PROJECTS stay empty until genuine content exists (sections hide / show empty state).
 - Logo is shown unmodified via src/components/site/Logo.tsx (CSS framing only).
+- Booking responses expose separate saved and emailSent flags; lock the form after a confirmed save, and show success only when both flags and ok are true, so retrying an email failure cannot create another enquiry.

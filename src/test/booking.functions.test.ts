@@ -1,56 +1,42 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({
-  insert: vi.fn(),
-  rateResult: { count: 0, error: null },
-}));
-
+const mocks = vi.hoisted(() => ({ rpc: vi.fn() }));
 vi.mock("@tanstack/react-start", () => ({
-  createServerFn: () => ({
-    inputValidator: () => ({ handler: (handler: unknown) => handler }),
-  }),
+  createServerFn: () => ({ inputValidator: () => ({ handler: (handler: unknown) => handler }) }),
 }));
-
-vi.mock("@/integrations/supabase/client.server", () => ({
-  supabaseAdmin: {
-    from: () => ({
-      insert: mocks.insert,
-      select: () => ({
-        eq: () => ({ gte: async () => mocks.rateResult }),
-        gte: async () => mocks.rateResult,
-      }),
-    }),
-  },
-}));
+vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: { rpc: mocks.rpc } }));
 
 import { submitBooking } from "@/lib/booking.functions";
 import type { BookingInput } from "@/lib/booking.schema";
 
 const booking: BookingInput = {
-  fullName: "Email Integration Test", brandName: "Test Brand",
-  email: "creativeeditingagency@gmail.com", instagram: "",
-  service: "Video Editing", description: "Please edit our existing footage into a short video.",
+  fullName: "Email Integration Test", brandName: "Test Brand", email: "creativeeditingagency@gmail.com",
+  instagram: "brand", service: "Video Editing", description: "Please edit our existing footage into a short video.",
   profileLink: "", additional: "", website: "",
 };
+type Result = { ok: boolean; saved: boolean; emailSent: boolean; error: string };
+const handler = submitBooking as unknown as (input: { data: BookingInput }) => Promise<Result>;
 
-// The mocked builder exposes the real handler without the RPC transport.
-const handler = submitBooking as unknown as (input: { data: BookingInput }) => Promise<{ ok: boolean; error?: string }>;
-
-describe("booking email success gate", () => {
+describe("booking save and email status", () => {
   beforeEach(() => {
-    mocks.insert.mockReset();
-    mocks.insert.mockResolvedValue({ error: null });
+    mocks.rpc.mockReset();
+    mocks.rpc.mockResolvedValue({ data: { saved: true, duplicate: false }, error: null });
   });
-
-  it("does not report success when a request is saved but no email can be sent", async () => {
-    const result = await handler({ data: booking });
-    expect(mocks.insert).toHaveBeenCalledWith(expect.objectContaining({ email: "creativeeditingagency@gmail.com" }));
-    expect(result.ok).toBe(false);
+  it("reports a saved request without claiming email success", async () => {
+    expect(await handler({ data: booking })).toMatchObject({ ok: false, saved: true, emailSent: false });
+    expect(mocks.rpc).toHaveBeenCalledWith("save_booking_request", { request: { ...booking, instagram: "@brand" } });
   });
-
-  it("does not report success when saving fails", async () => {
-    mocks.insert.mockResolvedValue({ error: { message: "Insert failed" } });
-    const result = await handler({ data: booking });
-    expect(result.ok).toBe(false);
+  it("recognizes an already-saved request before treating retries as new requests", async () => {
+    mocks.rpc.mockResolvedValue({ data: { saved: true, duplicate: true }, error: null });
+    expect(await handler({ data: booking })).toMatchObject({ ok: false, saved: true, emailSent: false });
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+  });
+  it("does not report a rate-limited new request as saved", async () => {
+    mocks.rpc.mockResolvedValue({ data: { saved: false, reason: "email_limit" }, error: null });
+    expect(await handler({ data: booking })).toMatchObject({ ok: false, saved: false, emailSent: false });
+  });
+  it("does not report database errors as a save or email success", async () => {
+    mocks.rpc.mockResolvedValue({ data: null, error: { message: "Save failed" } });
+    expect(await handler({ data: booking })).toMatchObject({ ok: false, saved: false, emailSent: false });
   });
 });

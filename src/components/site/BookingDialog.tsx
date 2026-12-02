@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useMutation } from "@tanstack/react-query";
 import { CheckCircle2, Loader2 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { bookingSchema, SERVICES, type BookingInput } from "@/lib/booking.schema";
 import { submitBooking } from "@/lib/booking.functions";
+import { Button } from "@/components/ui/button";
 
 const EMPTY: BookingInput = { fullName: "", brandName: "", email: "", instagram: "", service: "" as BookingInput["service"], description: "", profileLink: "", additional: "", website: "" };
 type Errors = Partial<Record<keyof BookingInput, string>>;
@@ -26,14 +27,21 @@ export function BookingDialog({ open, onOpenChange }: { open: boolean; onOpenCha
   const [errors, setErrors] = useState<Errors>({});
   const [done, setDone] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const submissionLocked = useRef(false);
   const submit = useServerFn(submitBooking);
   const mutation = useMutation({
     mutationFn: (data: BookingInput) => submit({ data }),
     onSuccess: (res) => {
-      if (res.ok) { setDone(true); setForm(EMPTY); }
+      setSaved(res.saved);
+      if (res.ok && res.saved && res.emailSent) { setDone(true); setForm(EMPTY); }
       else setServerError(res.error);
+      submissionLocked.current = res.saved;
     },
-    onError: () => setServerError("We couldn't submit your request. Please check your connection and try again."),
+    onError: () => {
+      submissionLocked.current = false;
+      setServerError("We couldn't confirm whether your request was saved. Email sending is not confirmed. Please check your connection and retry; an identical recent request will not be saved twice.");
+    },
   });
 
   const set = (k: keyof BookingInput) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
@@ -43,7 +51,7 @@ export function BookingDialog({ open, onOpenChange }: { open: boolean; onOpenCha
 
   const onSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (mutation.isPending) return;
+    if (submissionLocked.current || mutation.isPending || saved) return;
     setServerError(null);
     const parsed = bookingSchema.safeParse(form);
     if (!parsed.success) {
@@ -57,11 +65,18 @@ export function BookingDialog({ open, onOpenChange }: { open: boolean; onOpenCha
       if (first) document.getElementById(`bk-${first}`)?.focus();
       return;
     }
-    mutation.mutate(form);
+    submissionLocked.current = true;
+    mutation.mutate(parsed.data);
   };
 
   const close = (o: boolean) => {
     onOpenChange(o);
+    if (!o && saved && !mutation.isPending) {
+      setForm(EMPTY);
+      setSaved(false);
+      setServerError(null);
+      submissionLocked.current = false;
+    }
     if (!o && done) setTimeout(() => setDone(false), 300);
   };
 
@@ -76,8 +91,8 @@ export function BookingDialog({ open, onOpenChange }: { open: boolean; onOpenCha
             <DialogTitle className="mt-5 font-display text-4xl">Thank You!</DialogTitle>
             <DialogDescription className="mt-4 text-base text-foreground">Your project request has been submitted successfully.</DialogDescription>
             <p className="mt-2 text-muted-foreground">Our team will review your requirements and get back to you soon.</p>
-            <button onClick={() => { close(false); document.getElementById("home")?.scrollIntoView({ behavior: "smooth" }); }}
-              className="mt-8 rounded-full bg-primary px-8 py-3.5 font-medium text-primary-foreground transition-colors hover:bg-tan">Back to Home</button>
+            <Button onClick={() => { close(false); document.getElementById("home")?.scrollIntoView({ behavior: "smooth" }); }}
+              className="mt-8 h-auto rounded-full px-8 py-3.5 font-medium hover:bg-tan">Back to Home</Button>
           </div>
         ) : (
           <>
@@ -86,6 +101,7 @@ export function BookingDialog({ open, onOpenChange }: { open: boolean; onOpenCha
               <DialogDescription className="text-muted-foreground">Tell us about your brand and project requirements. We'll review your request and get back to you.</DialogDescription>
             </DialogHeader>
             <form onSubmit={onSubmit} noValidate className="mt-4 space-y-5">
+              <fieldset disabled={saved || mutation.isPending} className="space-y-5">
               <div className="grid gap-5 sm:grid-cols-2">
                 <Field id="bk-fullName" label="Full Name" required error={errors.fullName}><input {...a("fullName")} className={inputCls} value={form.fullName} onChange={set("fullName")} maxLength={100} autoComplete="name" /></Field>
                 <Field id="bk-brandName" label="Brand / Business Name" required error={errors.brandName}><input {...a("brandName")} className={inputCls} value={form.brandName} onChange={set("brandName")} maxLength={120} autoComplete="organization" /></Field>
@@ -115,16 +131,17 @@ export function BookingDialog({ open, onOpenChange }: { open: boolean; onOpenCha
               <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
                 <label>Website<input tabIndex={-1} autoComplete="off" value={form.website} onChange={set("website")} /></label>
               </div>
+              </fieldset>
 
               {serverError && <p role="alert" className="rounded-xl border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm text-destructive">⚠ {serverError}</p>}
 
               <p className="text-xs leading-relaxed text-muted-foreground">Privacy: your details are used only to review and respond to this enquiry and are never shown publicly. Please never share social media passwords here.</p>
 
-              <button type="submit" disabled={mutation.isPending}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-primary px-8 py-4 font-medium text-primary-foreground shadow-[var(--shadow-soft)] transition-all hover:bg-tan disabled:opacity-70">
+              <Button type="submit" disabled={mutation.isPending || saved}
+                className="h-auto w-full rounded-full px-8 py-4 font-medium shadow-[var(--shadow-soft)] hover:bg-tan disabled:opacity-70">
                 {mutation.isPending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-                {mutation.isPending ? "Submitting…" : "Submit Project Request"}
-              </button>
+                {mutation.isPending ? "Submitting…" : saved ? "Request Saved — Email Not Sent" : "Submit Project Request"}
+              </Button>
             </form>
           </>
         )}

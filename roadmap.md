@@ -1,3 +1,4 @@
 - [x] Diagnose storage-only booking flow and prevent success when no email was sent
+- [ ] Verify duplicate-safe retries, retained spam limits, and explicit saved/email status across booking entry points
 - [ ] Email booking requests to creativeeditingagency@gmail.com and test sending (blocked: no owned sender domain configured; inbox delivery also needs recipient confirmation)
 - [ ] Add genuine portfolio projects and testimonials when available

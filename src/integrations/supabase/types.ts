@@ -59,7 +59,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      save_booking_request: { Args: { request: Json }; Returns: Json }
     }
     Enums: {
       [_ in never]: never

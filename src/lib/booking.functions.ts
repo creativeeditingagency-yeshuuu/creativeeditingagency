@@ -1,45 +1,37 @@
 import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
 import { bookingSchema } from "./booking.schema";
 
 export const submitBooking = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => bookingSchema.parse(d))
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const email = data.email.toLowerCase();
-
-    const hourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
-    const minuteAgo = new Date(Date.now() - 60 * 1000).toISOString();
-    const [perEmail, global] = await Promise.all([
-      supabaseAdmin.from("booking_requests").select("id", { count: "exact", head: true }).eq("email", email).gte("created_at", hourAgo),
-      supabaseAdmin.from("booking_requests").select("id", { count: "exact", head: true }).gte("created_at", minuteAgo),
-    ]);
-    if (perEmail.error || global.error) {
-      console.error("Rate check failed", perEmail.error ?? global.error);
-      return { ok: false as const, error: "We couldn't submit your request right now. Please try again." };
-    }
-    if ((perEmail.count ?? 0) >= 3 || (global.count ?? 0) >= 20) {
-      return { ok: false as const, error: "Too many requests were sent recently. Please wait a little and try again." };
-    }
-
-    const { error } = await supabaseAdmin.from("booking_requests").insert({
-      full_name: data.fullName,
-      brand_name: data.brandName,
-      email,
-      instagram: data.instagram ? data.instagram.replace(/^@?/, "@") : null,
-      service: data.service,
-      description: data.description,
-      profile_link: data.profileLink || null,
-      additional: data.additional || null,
+    const { data: outcome, error } = await supabaseAdmin.rpc("save_booking_request", {
+      request: {
+        ...data,
+        email: data.email.toLowerCase(),
+        instagram: data.instagram ? data.instagram.replace(/^@?/, "@") : "",
+      },
     });
     if (error) {
-      console.error("Booking insert failed", error);
-      return { ok: false as const, error: "We couldn't submit your request right now. Please try again." };
+      console.error("Booking save failed", error);
+      return { ok: false, saved: false, emailSent: false, error: "We couldn't confirm that your request was saved. Email was not sent. Please try again; an identical recent request will not be saved twice." };
     }
-    // Storage is not email delivery. Keep the enquiry, but do not report success
-    // until a configured email sender can actually notify the owner.
-    console.error("Booking email unavailable: no sender domain or email integration configured");
+    const parsed = z.object({ saved: z.boolean(), duplicate: z.boolean().optional(), reason: z.string().optional() }).safeParse(outcome);
+    if (!parsed.success) {
+      console.error("Booking save returned an unexpected status");
+      return { ok: false, saved: false, emailSent: false, error: "We couldn't confirm that your request was saved. Email was not sent. Please try again; an identical recent request will not be saved twice." };
+    }
+    if (!parsed.data.saved) {
+      return {
+        ok: false, saved: false, emailSent: false,
+        error: parsed.data.reason === "email_limit"
+          ? "This new request was not saved or emailed. This email address has reached the limit of 3 new requests per hour. Please wait up to an hour, or contact creativeeditingagency@gmail.com directly."
+          : "This new request was not saved or emailed. The site is receiving many requests. Please wait one minute and try again.",
+      };
+    }
     return {
-      ok: false as const,
-      error: "Your request was saved, but we couldn't email it to our team because email sending is not set up yet. Please contact creativeeditingagency@gmail.com directly. You do not need to submit this request again.",
+      ok: false, saved: true, emailSent: false,
+      error: `${parsed.data.duplicate ? "Your request was already saved; no duplicate was created." : "Your request was saved."} Email was not sent because email sending is not set up yet. Please contact creativeeditingagency@gmail.com directly. You do not need to submit this request again.`,
     };
   });
