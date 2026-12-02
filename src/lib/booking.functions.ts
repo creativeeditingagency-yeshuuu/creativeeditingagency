@@ -35,5 +35,11 @@ export const submitBooking = createServerFn({ method: "POST" })
       console.error("Booking insert failed", error);
       return { ok: false as const, error: "We couldn't submit your request right now. Please try again." };
     }
-    return { ok: true as const };
+    // Storage is not email delivery. Keep the enquiry, but do not report success
+    // until a configured email sender can actually notify the owner.
+    console.error("Booking email unavailable: no sender domain or email integration configured");
+    return {
+      ok: false as const,
+      error: "Your request was saved, but we couldn't email it to our team because email sending is not set up yet. Please contact creativeeditingagency@gmail.com directly. You do not need to submit this request again.",
+    };
   });

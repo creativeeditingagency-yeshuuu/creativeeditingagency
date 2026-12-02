@@ -1,2 +1,3 @@
-- [ ] Email booking requests to creativeeditingagency@gmail.com (waits on Resend key or verified domain)
+- [x] Diagnose storage-only booking flow and prevent success when no email was sent
+- [ ] Email booking requests to creativeeditingagency@gmail.com and test sending (blocked: no owned sender domain configured; inbox delivery also needs recipient confirmation)
 - [ ] Add genuine portfolio projects and testimonials when available
