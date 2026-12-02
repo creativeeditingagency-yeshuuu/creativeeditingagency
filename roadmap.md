@@ -1,0 +1,2 @@
+- [ ] Email booking requests to creativeeditingagency@gmail.com (waits on Resend key or verified domain)
+- [ ] Add genuine portfolio projects and testimonials when available

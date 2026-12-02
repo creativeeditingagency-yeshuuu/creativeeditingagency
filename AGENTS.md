@@ -28,3 +28,9 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+- Booking requests are validated by the shared zod schema in src/lib/booking.schema.ts and inserted server-side via supabaseAdmin in src/lib/booking.functions.ts; the table has RLS with no public policies so visitors can never read enquiries.
+- Success screen shows only after the server function returns ok; basic spam protection = honeypot field + per-email and global rate limits counted from the table.
+- Site copy and data live in src/components/site/content.ts; TESTIMONIALS and PROJECTS stay empty until genuine content exists (sections hide / show empty state).
+- Logo is shown unmodified via src/components/site/Logo.tsx (CSS framing only).

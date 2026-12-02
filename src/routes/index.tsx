@@ -1,23 +1,46 @@
+import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
+import { Preloader } from "@/components/site/Preloader";
+import { Navbar } from "@/components/site/Navbar";
+import { BookingDialog } from "@/components/site/BookingDialog";
+import { useReveal } from "@/components/site/useReveal";
+import { Contact, Faq, Footer, Hero, OurWork, Process, Services, Testimonials, WhoWeHelp, WhyChooseUs } from "@/components/site/Sections";
 
-// The home route ships no og:image, so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
 export const Route = createFileRoute("/")({
+  head: () => ({
+    meta: [
+      { title: "Creative Editing Agency — We Create. You Grow." },
+      { name: "description", content: "Content strategy, video editing of your footage, content preparation and publishing for creators, brands and businesses." },
+      { property: "og:title", content: "Creative Editing Agency — We Create. You Grow." },
+      { property: "og:description", content: "Your Content. Our Strategy. Organic Growth." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
   component: Index,
 });
 
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
 function Index() {
+  const [bookOpen, setBookOpen] = useState(false);
+  const openBook = () => setBookOpen(true);
+  useReveal();
   return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
-    </div>
+    <>
+      <Preloader />
+      <Navbar onBook={openBook} />
+      <main>
+        <Hero onBook={openBook} />
+        <Services />
+        <WhoWeHelp />
+        <WhyChooseUs />
+        <Process />
+        <Testimonials />
+        <Faq />
+        <Contact onBook={openBook} />
+        <OurWork onBook={openBook} />
+      </main>
+      <Footer />
+      <BookingDialog open={bookOpen} onOpenChange={setBookOpen} />
+    </>
   );
 }
